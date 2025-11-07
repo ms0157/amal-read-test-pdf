@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="he">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>הקראה על ידי בוחן נייטראלי</title>
+    <!-- טעינת Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- CDN עבור mammoth.js לקריאת קבצי DOCX -->
+    <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-purple': '#7f5cf7', // סגול ראשי חדש
+                        'light-pink': '#fcc3c3',
+                        'soft-gray': '#f8f9fa',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Arial', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght100..900&display=swap');
+        body {
+            direction: rtl; /* כיווניות מימין לשמאל עבור עברית */
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fd; /* רקע בהיר ונעים יותר */
+        }
+        /* סגנון ל-textarea */
+        textarea {
+            resize: none;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+        }
+        /* סגנון לכפתור */
+        button, #downloadButton {
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        button:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 8px -2px rgba(0, 0, 0, 0.15);
+        }
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+        .container-card {
+            max-width: 600px;
+        }
+        /* סגנון מותאם לכפתורי רדיו */
+        .form-radio:checked {
+            background-image: url("data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='white' xmlns='http://www.w3.org/2000/svg'%3e%3ccircle cx='8' cy='8' r='3'/%3e%3c/circle%3e%3c/svg%3e");
+            border-color: #7f5cf7;
+            background-color: #7f5cf7;
+        }
+        .form-radio {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            border-radius: 50%;
+            border-width: 1px;
+            border-color: #d1d5db;
+            color: #7f5cf7;
+            background-color: #ffffff;
+            cursor: pointer;
+        }
+
+        /* סגנון למדריך ניקוד */
+        #nikkudContent {
+            transition: max-height 0.3s ease-out, opacity 0.3s ease-out;
+            max-height: 0;
+            opacity: 0;
+            overflow: hidden;
+        }
+        #nikkudContent.active {
+            max-height: 500px; /* גובה מספיק גדול */
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="p-4 flex items-center justify-center min-h-screen">
+
+    <div id="app" class="container-card w-full bg-white p-6 md:p-8 rounded-xl shadow-2xl">
+        <!-- כותרת ראשית עם אייקון ליצירת אווירה מזמינה -->
+        <h1 class="text-3xl font-extrabold text-center mb-6 text-primary-purple flex items-center justify-center">
+            <!-- אייקון בועת שיחה לשיפור העיצוב (מייצג קול ודיבור) -->
+            <svg class="w-8 h-8 ml-2 text-primary-purple/80" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h10m-7 4h4M4 16h4l3 3v-3h4l-3-3H4zm16 0h-4l-3-3v3h4l3 3v-3z"></path>
+            </svg>
+            הקראה על ידי בוחן נייטראלי
+        </h1>
+        <p class="text-center text-gray-600 mb-4">
+            הזן/י טקסט בעברית או יבא/י קובץ. לדיוק מרבי בהגייה, מומלץ להוסיף ניקוד. לאחר מכן, בחר/י את המקריא/ה לקבלת קול ברור ונייטראלי.
+        </p>
+
+        <!-- בחירת קול -->
+        <div class="mb-6 flex justify-center space-x-6 space-x-reverse p-2 bg-soft-gray rounded-lg">
+            <label class="inline-flex items-center text-lg font-medium">
+                <input type="radio" name="voice" value="Vindemiatrix" checked 
+                       class="form-radio h-5 w-5 transition duration-150 ease-in-out border-gray-400">
+                <span class="ml-2 mr-2 text-gray-700">אישה</span>
+            </label>
+            <label class="inline-flex items-center text-lg font-medium">
+                <input type="radio" name="voice" value="Fenrir" 
+                       class="form-radio h-5 w-5 transition duration-150 ease-in-out border-gray-400">
+                <span class="ml-2 mr-2 text-gray-700">גבר</span>
+            </label>
+        </div>
+
+        <!-- קלט קובץ -->
+        <div class="mt-4 mb-6">
+            <label for="fileInput" class="block text-right text-gray-700 font-medium mb-2">
+                יבא/י קובץ (.docx, .txt או .pdf):
+            </label>
+            <input type="file" id="fileInput" accept=".docx, .txt, .pdf" class="w-full text-sm text-gray-500
+                file:mr-4 file:py-2 file:px-4
+                file:rounded-full file:border-0
+                file:text-sm file:font-semibold
+                file:bg-primary-purple/10 file:text-primary-purple
+                hover:file:bg-primary-purple/20"/>
+        </div>
+
+        <!-- קישור לנקדן אוטומטי - טקסט מעודכן -->
+        <div class="text-right mb-3 -mt-3">
+            <a href="https://nakdan.dicta.org.il/" target="_blank" class="font-bold text-sm text-primary-purple hover:underline transition duration-150 whitespace-nowrap">
+                <!-- טקסט מעודכן: מדגיש את המטרה של שיפור הקריאה בעברית -->
+                (לדיוק מירבי: פתח/י נקדן אוטומטי לשיפור הקריאה בעברית)
+            </a>
+        </div>
+        
+        <!-- קלט טקסט -->
+        <textarea id="textInput" rows="6" placeholder="...או הזן/י את הטקסט שלך כאן"
+                  class="w-full p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-purple/50 focus:border-primary-purple text-lg"
+                  maxlength="1000"></textarea>
+        <p class="text-sm text-gray-500 mt-1 text-left" id="charCount">0/1000 תווים</p>
+
+        <!-- מדריך ניקוד מתקפל -->
+        <div class="mb-2">
+            <button id="toggleNikkudButton" class="text-sm w-full flex justify-between items-center text-gray-500 hover:text-primary-purple transition duration-150 focus:outline-none py-1"> <!-- טקסט קטן ועדין יותר -->
+                <span>קיצורי מקלדת לניקוד ידני (PC) - לחץ/י להצגה/הסתרה</span>
+                <span id="nikkudChevron" class="transform transition-transform duration-300">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                </span>
+            </button>
+            <div id="nikkudContent" class="pt-1">
+                <p class="text-xs mb-1 text-gray-600">השתמש/י בצירוף <strong class="text-primary-purple">Shift + [מקש]</strong> לאחר הקלדת האות:</p>
+                <!-- הוספת רקע עדין לתוכן הניקוד עצמו כשהוא פתוח, לשמירה על ניקיון -->
+                <div class="grid grid-cols-2 text-xs gap-y-0 gap-x-2 text-right p-2 bg-soft-gray rounded-md">
+                    <span class="font-semibold text-gray-700">קמץ (ָ):</span><span class="font-mono">Shift + 0</span>
+                    <span class="font-semibold text-gray-700">פתח (ַ):</span><span class="font-mono">Shift + 1</span>
+                    <span class="font-semibold text-gray-700">צירה (ֵ):</span><span class="font-mono">Shift + 2</span>
+                    <span class="font-semibold text-gray-700">חיריק (ִ):</span><span class="font-mono">Shift + 3</span>
+                    <span class="font-semibold text-gray-700">חולם (ֹ):</span><span class="font-mono">Shift + 4</span>
+                    <span class="font-semibold text-gray-700">שווּא (ְ):</span><span class="font-mono">Shift + 5</span>
+                    <span class="font-semibold text-gray-700">דגש/מפיק (ּ):</span><span class="font-mono">Shift + ~</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- כפתור הקראה -->
+        <button id="readButton"
+                class="w-full mt-4 py-3 bg-primary-purple text-white font-semibold rounded-lg hover:bg-primary-purple/90 disabled:bg-gray-400 flex items-center justify-center">
+            <svg id="buttonIcon" class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a.5.5 0 00-.272-.34l-5.656-3.35A.5.5 0 009 5v14a.5.5 0 00.272.434l5.656-3.35a.5.5 0 00.272-.434V8.464z"></path>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5"></path>
+            </svg>
+            <span id="buttonText">הקרא טקסט</span>
+        </button>
+
+        <!-- סטטוס והודעות -->
+        <div id="statusMessage" class="mt-4 p-3 rounded-lg text-center font-medium hidden"></div>
+
+        <!-- נגן אודיו (מוסתר עד ליצירת האודיו) -->
+        <audio id="audioPlayer" controls class="w-full mt-6 rounded-lg hidden"></audio>
+
+        <!-- כפתור הורדה -->
+        <a id="downloadButton" href="#" download="tts_audio.wav"
+           class="w-full mt-2 py-3 bg-gray-500 text-white font-semibold rounded-lg hover:bg-gray-600 flex items-center justify-center hidden"
+           role="button">
+            <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+            </svg>
+            <span>הורד קובץ (WAV)</span>
+        </a>
+
+    </div>
+
+    <script type="module">
+        // ייבוא ספריית PDF.js
+        import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.min.mjs";
+
+        // כתובת ה-Worker (תשמש לטעינת ה-Blob)
+        const pdfWorkerUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.worker.min.mjs';
+
+        // --- פונקציות עזר להמרת PCM ל-WAV ---
+        const base64ToArrayBuffer = (base64) => {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        };
+
+        const pcmToWav = (pcm16, sampleRate = 24000) => {
+            const numChannels = 1;
+            const bytesPerSample = 2; // Int16
+            const blockAlign = numChannels * bytesPerSample;
+            const byteRate = sampleRate * blockAlign;
+            const dataLength = pcm16.length * bytesPerSample;
+            const buffer = new ArrayBuffer(44 + dataLength);
+            const view = new DataView(buffer);
+
+            let offset = 0;
+
+            // RIFF chunk
+            writeString('RIFF'); offset += 4;
+            view.setUint32(offset, 36 + dataLength, true); offset += 4;
+            writeString('WAVE'); offset += 4;
+
+            // fmt chunk
+            writeString('fmt '); offset += 4;
+            view.setUint32(offset, 16, true); offset += 4; // Sub-chunk size
+            view.setUint16(offset, 1, true); offset += 2; // Audio format (1 = PCM)
+            view.setUint16(offset, numChannels, true); offset += 2;
+            view.setUint32(offset, sampleRate, true); offset += 4;
+            view.setUint32(offset, byteRate, true); offset += 4;
+            view.setUint16(offset, blockAlign, true); offset += 2;
+            view.setUint16(offset, bytesPerSample * 8, true); offset += 2; // Bits per sample (16)
+
+            // data chunk
+            writeString('data'); offset += 4;
+            view.setUint32(offset, dataLength, true); offset += 4;
+
+            // Write PCM data
+            pcm16.forEach(sample => {
+                view.setInt16(offset, sample, true);
+                offset += 2;
+            });
+
+            return new Blob([view], { type: 'audio/wav' });
+
+            function writeString(s) {
+                for (let i = 0; i < s.length; i++) {
+                    view.setUint8(offset + i, s.charCodeAt(i));
+                }
+            }
+        };
+
+        // --- פונקציה לטעינה מאובטחת של PDF Worker ---
+        let isPdfWorkerReady = false;
+        async function initializePdfWorker() {
+            try {
+                console.log("PDF: מנסה לאתחל Worker דרך Blob כדי למנוע חסימת אבטחה (CSP).");
+                const response = await fetch(pdfWorkerUrl);
+                if (!response.ok) throw new Error(`Failed to fetch PDF worker: ${response.statusText}`);
+
+                const blob = await response.blob();
+                
+                // יצירת Object URL מקומי מה-Blob כדי לעקוף בעיות CSP
+                const workerBlobUrl = URL.createObjectURL(blob);
+                
+                // הגדרת Worker Source ל-URL המקומי החדש
+                pdfjsLib.GlobalWorkerOptions.workerSrc = workerBlobUrl;
+                isPdfWorkerReady = true;
+                console.log("PDF: Worker אותרחל בהצלחה.");
+                return true;
+            } catch (error) {
+                console.error("PDF: שגיאה קריטית בטעינת worker:", error);
+                const errorMessage = "שגיאה בטעינת מעבד ה-PDF. ייבוא PDF מושבת. אנא נסה/י .docx או .txt.";
+                
+                // וודא שרק אם משתמש מנסה להעלות PDF, מוצגת שגיאה זו
+                if (document.getElementById('fileInput').accept.includes('.pdf')) {
+                    displayError(errorMessage);
+                }
+                
+                // השבתת ייבוא PDF ועדכון כפתור הבחירה
+                document.getElementById('fileInput').accept = ".docx, .txt";
+                return false;
+            }
+        }
+
+        // --- פונקציה לחילוץ טקסט מקובץ PDF ---
+        async function readPdfFile(file) {
+            if (!isPdfWorkerReady) {
+                 throw new Error('מעבד ה-PDF אינו מוכן. אנא נסה/י שוב או יבא/י קובץ מסוג אחר.');
+            }
+            
+            let fullText = '';
+            
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+                const pdf = await loadingTask.promise;
+                
+                // עובר על כל העמודים
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const textContent = await page.getTextContent();
+                    
+                    // חילוץ פריטי טקסט ואיחודם
+                    const pageText = textContent.items.map(item => item.str).join(' ');
+                    fullText += pageText + '\n\n';
+                    
+                    page.cleanup(); // שחרור משאבים
+                }
+            } catch (error) {
+                console.error("שגיאה בחילוץ טקסט מ-PDF:", error);
+                throw new Error('שגיאה בחילוץ טקסט מקובץ ה-PDF. ייתכן שהוא קובץ תמונה או שיש בו תקלה.');
+            }
+            
+            return fullText;
+        }
+
+        // --- הגדרת משתנים וקבועים ---
+        const MAX_CHARS = 1000; // הגבלה ל-1000 תווים
+        
+        // הגדרת משתני UI
+        const textInput = document.getElementById('textInput');
+        const readButton = document.getElementById('readButton');
+        const audioPlayer = document.getElementById('audioPlayer');
+        const statusMessage = document.getElementById('statusMessage');
+        const buttonText = document.getElementById('buttonText');
+        const buttonIcon = document.getElementById('buttonIcon');
+        const charCount = document.getElementById('charCount');
+        const downloadButton = document.getElementById('downloadButton');
+        const fileInput = document.getElementById('fileInput'); 
+        
+        const toggleNikkudButton = document.getElementById('toggleNikkudButton');
+        const nikkudContent = document.getElementById('nikkudContent');
+        const nikkudChevron = document.getElementById('nikkudChevron');
+        
+        // פונקציה לקריאת הקול הנבחר
+        const getSelectedVoice = () => {
+            const selectedRadio = document.querySelector('input[name="voice"]:checked');
+            return selectedRadio ? selectedRadio.value : 'Vindemiatrix'; // ברירת מחדל לאישה
+        };
+
+        // הגדרות API
+        // *** חשוב: אם מפעילים זאת מחוץ לסביבת ה-Canvas, חובה להחליף את המחרוזת הריקה במפתח ה-API שלך! ***
+        const apiKey = "AIzaSyCytFpsn20rmZjTn-J1dpUAWsW1VjUVnNo"; 
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+        const maxRetries = 5;
+        const initialDelay = 1000; // 1 second
+
+        // --- פונקציות עזר לניהול UI ---
+        const setLoading = (isLoading) => {
+            readButton.disabled = isLoading;
+            textInput.disabled = isLoading;
+            fileInput.disabled = isLoading; 
+            document.querySelectorAll('input[name="voice"]').forEach(radio => radio.disabled = isLoading); 
+
+            if (isLoading) {
+                buttonText.textContent = 'מייצר אודיו...';
+                buttonIcon.classList.add('animate-spin');
+                buttonIcon.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2h-4.357"></path></svg>`;
+                statusMessage.classList.add('bg-blue-100', 'text-blue-800');
+                statusMessage.classList.remove('bg-red-100', 'text-red-800', 'hidden', 'bg-green-100', 'text-green-800');
+                statusMessage.textContent = 'מתחבר למערכת הקול... אנא המתן/י.';
+                downloadButton.classList.add('hidden'); // הסתר כפתור הורדה
+                statusMessage.classList.remove('hidden'); // וודא שההודעה מוצגת
+            } else {
+                buttonText.textContent = 'הקרא טקסט';
+                buttonIcon.classList.remove('animate-spin');
+                buttonIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a.5.5 0 00-.272-.34l-5.656-3.35A.5.5 0 009 5v14a.5.5 0 00.272.434l5.656-3.35a.5.5 0 00.272-.434V8.464z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5"></path>`;
+                
+                // אם אין הודעת שגיאה או הצלחה, נעלים את ההודעה.
+                if (!statusMessage.classList.contains('bg-red-100') && !statusMessage.classList.contains('bg-green-100')) {
+                    statusMessage.classList.add('hidden');
+                }
+            }
+        };
+
+        const displayError = (message) => {
+            statusMessage.classList.remove('bg-blue-100', 'text-blue-800', 'hidden', 'bg-green-100', 'text-green-800');
+            statusMessage.classList.add('bg-red-100', 'text-red-800');
+            statusMessage.textContent = `שגיאה: ${message}`;
+            statusMessage.classList.remove('hidden'); // וודא שהשגיאה גלויה
+            audioPlayer.classList.add('hidden');
+            downloadButton.classList.add('hidden'); // הסתר כפתור הורדה
+        };
+
+        const updateCharCount = () => {
+            const count = textInput.value.length;
+            charCount.textContent = `${count}/${MAX_CHARS} תווים`;
+        };
+        
+        // --- לוגיקה לייבוא קובץ ---
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            setLoading(true);
+            statusMessage.classList.add('hidden');
+            textInput.value = ''; // נקה טקסט קיים
+
+            try {
+                // וודא שה-PDF worker מוכן לפני שמנסים לקרוא PDF
+                if (file.name.toLowerCase().endsWith('.pdf') && !isPdfWorkerReady) {
+                     // אם ה-worker עדיין לא איתוחל בהצלחה, ננסה שוב
+                    await initializePdfWorker();
+                    if (!isPdfWorkerReady) {
+                        throw new Error(' Workerשל PDF לא הצליח להיטען.');
+                    }
+                }
+
+
+                if (file.size > 2 * 1024 * 1024) { // הגבלת גודל קובץ ל-2MB
+                    throw new Error('הקובץ גדול מדי (מקסימום 2MB).');
+                }
+
+                const fileName = file.name.toLowerCase();
+                let fileContent = '';
+
+                if (fileName.endsWith('.docx')) {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const result = await mammoth.extractRawText({ arrayBuffer: arrayBuffer });
+                    fileContent = result.value;
+                } else if (fileName.endsWith('.txt')) {
+                    fileContent = await file.text();
+                } else if (fileName.endsWith('.pdf')) {
+                    statusMessage.textContent = 'מעבד קובץ PDF... אנא המתן/י, תהליך זה יכול לקחת מספר שניות.';
+                    statusMessage.classList.remove('hidden');
+                    fileContent = await readPdfFile(file);
+                } else {
+                    throw new Error('סוג קובץ לא נתמך. אנא השתמש/י ב-.docx, .txt או .pdf');
+                }
+
+                if (fileContent.length > MAX_CHARS) {
+                    fileContent = fileContent.substring(0, MAX_CHARS);
+                    displayError(`הקובץ נחתך ל-${MAX_CHARS} תווים כדי לעמוד במגבלת המערכת.`);
+                } else if (fileContent.length === 0) {
+                    throw new Error('הקובץ ריק או שלא ניתן היה לחלץ ממנו טקסט.');
+                } else {
+                    // הצלחה
+                    statusMessage.classList.add('hidden');
+                }
+
+                textInput.value = fileContent;
+                updateCharCount();
+                setLoading(false);
+
+            } catch (error) {
+                setLoading(false);
+                const msg = error.message || 'שגיאה לא ידועה בייבוא הקובץ.';
+                displayError(`שגיאה בייבוא הקובץ: ${msg}`);
+                textInput.value = '';
+                updateCharCount();
+                console.error("File upload error:", error);
+            }
+        }
+
+        
+        // --- פונקציה ראשית להמרת טקסט לדיבור ---
+        async function textToSpeech() {
+            const text = textInput.value.trim();
+            if (text.length === 0) {
+                displayError('אנא הזן/י טקסט להקראה.');
+                return;
+            }
+            if (text.length > MAX_CHARS) {
+                displayError(`הטקסט ארוך מדי. אנא הזן/י עד ${MAX_CHARS} תווים.`);
+                return;
+            }
+            
+            // בדיקה נוספת למקרה של דיפלוימנט חיצוני
+            if (!apiKey && window.location.host !== 'localhost' && !window.location.host.includes('127.0.0.1')) {
+                displayError('שגיאת הרשאה! לקבלת אודיו בדיפלוימנט חיצוני (כגון GitHub), יש להזין מפתח API תקין במקום המחרוזת הריקה בקוד.');
+                console.error("API Key is empty. You must provide a valid API key for external deployments.");
+                return;
+            }
+
+
+            setLoading(true);
+            audioPlayer.classList.add('hidden');
+            audioPlayer.src = '';
+            
+            const voiceName = getSelectedVoice();
+
+            // הנחיית המודל לקרוא בטון ברור ונייטראלי (מתאים יותר לבוחן)
+            const systemInstruction = `Read the following text in a clear, neutral and professional tone in Hebrew: ${text}`;
+
+            const payload = {
+                contents: [{
+                    parts: [{ text: systemInstruction }]
+                }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                        voiceConfig: {
+                            prebuiltVoiceConfig: { voiceName: voiceName }
+                        }
+                    }
+                },
+                model: "gemini-2.5-flash-preview-tts"
+            };
+
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        const errorMessage = errorData.error?.message || 'שגיאה לא ידועה בהתחברות ל-API. (ייתכן קשר למפתח או הרשאות)';
+                        
+                        if (response.status === 400 && errorMessage.includes('API key')) {
+                             throw new Error('שגיאת API: מפתח API חסר או לא תקין. (בדוק/י אם הוא הוכנס למקום הנכון).');
+                        }
+                        
+                        throw new Error(`שגיאת HTTP: ${response.status}. הודעה: ${errorMessage}`);
+                    }
+
+                    const result = await response.json();
+                    const part = result?.candidates?.[0]?.content?.parts?.[0];
+                    const audioData = part?.inlineData?.data;
+                    const mimeType = part?.inlineData?.mimeType;
+
+                    if (!audioData || !mimeType || !mimeType.startsWith("audio/L16")) {
+                        throw new Error('לא התקבלו נתוני אודיו תקינים. ייתכן שהמודל לא הצליח להפיק אודיו מהטקסט.');
+                    }
+
+                    const rateMatch = mimeType.match(/rate=(\d+)/);
+                    const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000; 
+
+                    const pcmDataBuffer = base64ToArrayBuffer(audioData);
+                    const pcm16 = new Int16Array(pcmDataBuffer);
+
+                    const wavBlob = pcmToWav(pcm16, sampleRate);
+                    
+                    const audioUrl = URL.createObjectURL(wavBlob);
+                    audioPlayer.src = audioUrl;
+                    audioPlayer.classList.remove('hidden');
+
+                    const downloadUrl = URL.createObjectURL(wavBlob);
+                    
+                    let fileName = text.substring(0, 20).trim();
+                    fileName = fileName.replace(/\s+/g, '_');
+                    fileName = fileName.replace(/[^a-zA-Z0-9\u0590-\u05FF_]+/g, ''); 
+                    if (fileName.length === 0) { fileName = 'tts_audio'; }
+                    const finalFileName = fileName + '.wav';
+
+                    downloadButton.href = downloadUrl;
+                    downloadButton.download = finalFileName; 
+                    downloadButton.classList.remove('hidden');
+                    
+                    statusMessage.classList.add('bg-green-100', 'text-green-800');
+                    statusMessage.classList.remove('bg-blue-100', 'text-blue-800', 'bg-red-100', 'text-red-800', 'hidden');
+                    statusMessage.textContent = 'ההקראה מוכנה! לחץ/י Play או הורד/י את הקובץ.';
+
+                    setLoading(false);
+                    return; // הצלחה
+                } catch (error) {
+                    console.error(`שגיאה ב-TTS (ניסיון ${i + 1}/${maxRetries}):`, error.message);
+                    if (i === maxRetries - 1) {
+                        displayError(`שגיאה בהפקת האודיו: ${error.message}. אנא בדוק/י את קונסול המפתחים (F12) לפרטים נוספים.`);
+                        setLoading(false);
+                        return; // כישלון סופי
+                    }
+                    
+                    const delay = initialDelay * Math.pow(2, i);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+
+        // --- לוגיקת מדריך ניקוד ---
+        const toggleNikkudGuide = () => {
+            const isVisible = nikkudContent.classList.contains('active');
+            if (isVisible) {
+                nikkudContent.classList.remove('active');
+                nikkudChevron.classList.remove('rotate-180');
+            } else {
+                nikkudContent.classList.add('active');
+                nikkudChevron.classList.add('rotate-180');
+            }
+        };
+
+        // איתחול מאזינים
+        document.addEventListener('DOMContentLoaded', async () => {
+            textInput.addEventListener('input', updateCharCount);
+            readButton.addEventListener('click', textToSpeech);
+            fileInput.addEventListener('change', handleFileUpload); 
+            toggleNikkudButton.addEventListener('click', toggleNikkudGuide); 
+            updateCharCount();
+            
+            nikkudContent.classList.remove('active'); 
+            nikkudChevron.classList.remove('rotate-180');
+
+            // *** איתחול מאובטח של PDF Worker מתבצע באופן אסינכרוני בהתחלה ***
+            await initializePdfWorker();
+        });
+    </script>
+</body>
+</html>
